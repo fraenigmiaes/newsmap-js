@@ -7,18 +7,22 @@ const app = express();
 
 const port = process.env.PORT || 8000;
 
-// Inject ENV variables
-app.get('/', function (req, res) {
-  var html = fs.readFileSync(__dirname + '/static/index.html', 'utf8');
-  var $ = cheerio.load(html);
+const baseHtml = fs.readFileSync(__dirname + '/static/index.html', 'utf8');
 
-  const env = {
-    API_ROOT: process.env.API_ROOT,
-    DONATION_LINK: process.env.DONATION_LINK,
-    UPDATE_FREQUENCY: process.env.UPDATE_FREQUENCY,
-  };
-  var scriptNode = `<script>window['env'] = ${JSON.stringify(env)};</script>`;
-  $('body').append(scriptNode);
+const env = {
+  API_ROOT: process.env.API_ROOT,
+  DONATION_LINK: process.env.DONATION_LINK,
+  UPDATE_FREQUENCY: process.env.UPDATE_FREQUENCY,
+};
+const envScript = `<script>window['env'] = ${JSON.stringify(env)};</script>`;
+
+let cachedHtml = null;
+
+function buildHtml() {
+  if (cachedHtml) return cachedHtml;
+
+  const $ = cheerio.load(baseHtml);
+  $('body').append(envScript);
 
   if (process.env.GA_TRACKING) {
     const gtag = `
@@ -33,7 +37,13 @@ app.get('/', function (req, res) {
     $('head').append(gtag);
   }
 
-  res.send($.html());
+  cachedHtml = $.html();
+  return cachedHtml;
+}
+
+// Inject ENV variables
+app.get('/', function (req, res) {
+  res.send(buildHtml());
 });
 
 app.use(express.static("static"));
